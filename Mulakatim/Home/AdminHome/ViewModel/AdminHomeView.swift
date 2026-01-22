@@ -8,11 +8,22 @@
 import SwiftUI
 
 struct AdminHomeView: View {
+    @ObservedObject var viewModel: AuthViewModel
+
     var body: some View {
-        Text(/*@START_MENU_TOKEN@*/"Hello, World!"/*@END_MENU_TOKEN@*/)
+        VStack {
+            Text("Admin Paneline Hoş Geldiniz")
+                .font(.title)
+            
+            Button("Çıkış Yap") {
+                try? viewModel.logout()
+            }
+            .padding()
+            .buttonStyle(.borderedProminent)
+        }
     }
 }
 
 #Preview {
-    AdminHomeView()
+    AdminHomeView(viewModel: AuthViewModel())
 }

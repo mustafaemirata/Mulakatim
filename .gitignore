@@ -1,0 +1,34 @@
+# === Firebase ===
+GoogleService-Info.plist
+**/GoogleService-Info.plist
+
+# === Xcode ===
+DerivedData/
+.build/
+*.xcworkspace/xcuserdata
+*.xcodeproj/xcuserdata
+*.xcodeproj/project.xcworkspace/xcuserdata
+*.xcuserstate
+*.xcscmblueprint
+
+# === Swift Package Manager ===
+Packages/
+Package.resolved
+
+# === CocoaPods ===
+Pods/
+Podfile.lock
+
+# === Carthage ===
+Carthage/Build/
+
+# === macOS ===
+.DS_Store
+
+# === Logs ===
+*.log
+
+# === Environment / Secrets ===
+.env
+.env.*
+

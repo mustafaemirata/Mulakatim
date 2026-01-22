@@ -6,13 +6,40 @@
 //
 
 import SwiftUI
+import Combine
 
-struct AdminLogin: View {
+struct AdminLoginView: View {
+    
+    @ObservedObject var viewModel:AuthViewModel
+    @State private var email=""
+    @State private var password=""
+    
+    
     var body: some View {
-        Text(/*@START_MENU_TOKEN@*/"Hello, World!"/*@END_MENU_TOKEN@*/)
+        VStack(spacing: 12){
+            Text("Admin Girişi")
+                .font(.title)
+                .bold()
+            TextField("Eposta: ",text: $email)
+                .textFieldStyle(.roundedBorder)
+                .autocapitalization(.none)
+            SecureField("Şifre: ",text: $password)
+                .textFieldStyle(.roundedBorder)
+            
+            if let message = viewModel.message{
+                Text(message)
+                    .foregroundColor(.red)
+                    .font(.caption)
+            }
+            Button("Giriş Yap"){
+                viewModel.login(email: email, password: password, selectedRole: .admin)
+            }
+
+            
+        }
     }
 }
 
 #Preview {
-    AdminLogin()
+    AdminLoginView(viewModel: AuthViewModel())
 }

@@ -7,12 +7,35 @@
 
 import SwiftUI
 
-struct TextFieldModifier: View {
-    var body: some View {
-        Text(/*@START_MENU_TOKEN@*/"Hello, World!"/*@END_MENU_TOKEN@*/)
+import SwiftUI
+
+struct TextFieldModifier: ViewModifier {
+    var iconName: String
+    
+    func body(content: Content) -> some View {
+        HStack(spacing: 15) {
+            Image(systemName: iconName)
+                .foregroundColor(.blue.opacity(0.7))
+                .frame(width: 20)
+            
+            content
+                .font(.body)
+        }
+        .padding()
+        .background(
+            RoundedRectangle(cornerRadius: 12)
+                .fill(Color(.systemBackground))
+                .shadow(color: Color.black.opacity(0.05), radius: 5, x: 0, y: 2)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 12)
+                .stroke(Color.blue.opacity(0.1), lineWidth: 1)
+        )
     }
 }
 
-#Preview {
-    TextFieldModifier()
+extension View {
+    func loginFieldStyle(icon: String) -> some View {
+        self.modifier(TextFieldModifier(iconName: icon))
+    }
 }

@@ -1,84 +1,95 @@
-//
-//  AuthManager.swift
-//  Mulakatim
-//
-//  Created by Mustafa Emir Ata on 21.01.2026.
-//
-
-import Foundation
 import SwiftUI
 import FirebaseAuth
-import Combine
 import FirebaseFirestore
+import Combine
 
 
-enum Role{
-    case admin,user
+// seçerken admin mi user mı kontrol sınıfı
+enum Role: String,Codable,Hashable {
+    case admin, user
 }
 
 
-
-class AuthViewModel:ObservableObject{
-    // giriş başarılı mı olacak kontrol mekanizması kuruldu
-    @Published var isAuthenticated = false
-    // kullanıcının aktif rolü
+@MainActor
+final class AuthViewModel: ObservableObject {
+    @Published var userSession: FirebaseAuth.User?
     @Published var cRole: Role? = nil
-    @Published var message: String?=nil
+    @Published var message: String? = nil
     
-    private var db = Firestore.firestore()
-    
-    func login(email:String,password:String,selectedRole:Role){
-        Auth.auth().signIn(withEmail: email,password: password){
-            result,error in
-            if let error = error{
-                self.message=error.localizedDescription
-                return
-            }
-            
-            guard let uid = result?.user.uid else {
-                self.message = "Kullanıcı bilgisi alınamadı."
-                return
-            }
-            
-            // Giriş başarılı olduktan sonra rolü doğrula
-            self.verifyRole(uid: uid, selectedRole: selectedRole)
+    // oturum açılmış öı kontrol et
+    var isAuthenticated: Bool {
+        return userSession != nil && cRole != nil
+    }
+
+    private let usersRef = Firestore.firestore().collection("users")
+
+    init() {
+        // başlatıldğında durumu al
+        self.userSession = Auth.auth().currentUser
+        if userSession != nil {
+            Task { await fetchUserRole() }
         }
     }
-    
-    func logout() throws {
-        try Auth.auth().signOut()
-        self.isAuthenticated = false
+
+    func login(email: String, password: String, selectedRole: Role) async {
+        message = nil
+        do {
+            let result = try await Auth.auth().signIn(withEmail: email, password: password)
+            
+            // Rol Kontrolünü yap
+            let snapshot = try await usersRef.document(result.user.uid).getDocument()
+            guard let data = snapshot.data(),
+                  let roleString = data["role"] as? String,
+                  let role = Role(rawValue: roleString),
+                  role == selectedRole else {
+                try Auth.auth().signOut()
+                throw NSError(domain: "", code: 0, userInfo: [NSLocalizedDescriptionKey: "Rol eşleşmiyor veya bulunamadı."])
+            }
+            
+            self.cRole = role
+            self.userSession = result.user
+        } catch {
+            self.message = error.localizedDescription
+        }
+    }
+
+    func register(email: String, password: String) async {
+        message = nil
+        do {
+            let result = try await Auth.auth().createUser(withEmail: email, password: password)
+            
+            let userData: [String: Any] = [
+                "uid": result.user.uid,
+                "email": email,
+                "role": Role.user.rawValue,
+                "createdAt": FieldValue.serverTimestamp()
+            ]
+            
+            try await usersRef.document(result.user.uid).setData(userData)
+            
+            self.cRole = .user
+            self.userSession = result.user
+        } catch {
+            self.message = error.localizedDescription
+        }
+    }
+
+    private func fetchUserRole() async {
+        guard let uid = userSession?.uid else { return }
+        do {
+            let snapshot = try await usersRef.document(uid).getDocument()
+            if let roleString = snapshot.data()?["role"] as? String {
+                self.cRole = Role(rawValue: roleString)
+            }
+        } catch {
+            print("Rol çekilirken hata: \(error.localizedDescription)")
+        }
+    }
+
+//çıkış
+    func logout() {
+        try? Auth.auth().signOut()
+        self.userSession = nil
         self.cRole = nil
     }
-    
-    func verifyRole(uid:String,selectedRole:Role){
-        db.collection("users").document(uid).getDocument{
-            document,error in
-            if let document=document, document.exists{
-                let data=document.data()
-                let roleDb=data!["role"] as? String ?? ""
-                
-                // roller eşleşiyor mu?
-                if(selectedRole == .admin && roleDb == "admin") ||
-                    (selectedRole == .user && roleDb == "user"){
-                    self.cRole=selectedRole
-                    // atama yap ve doğrulamayı tamamla
-                    self.isAuthenticated=true
-                }
-                // doğrulama olmadıysa
-                else{
-                    do{
-                        try Auth.auth().signOut()
-                        self.message="Girdiğiniz e-posta doğrulanamadı."
-                    }catch let signOutError{
-                        self.message="Çıkışta hata oldu. \(signOutError.localizedDescription)"
-                        
-                    }
-                }
-            }else{
-                self.message = "Kayıt bulunamadı."
-            }
-        }
-    }
-    
 }

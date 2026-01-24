@@ -1,18 +1,307 @@
-//
-//  UserSearchView.swift
-//  Mulakatim
-//
-//  Created by Mustafa Emir Ata on 23.01.2026.
-//
-
 import SwiftUI
+import FirebaseAuth
 
 struct UserSearchView: View {
+    @StateObject private var jobService = JobPostingService()
+    @StateObject private var appService = ApplicationService()
+    @ObservedObject var authVM: AuthViewModel
+    
+    @State private var selectedDepartment: Department?
+    @State private var selectedJob: JobPosting?
+    @State private var showJobDetail = false
+    
+    var filteredJobs: [JobPosting] {
+        if let dept = selectedDepartment {
+            return jobService.jobPostings.filter { $0.department == dept }
+        }
+        return jobService.jobPostings
+    }
+    
     var body: some View {
-        Text(/*@START_MENU_TOKEN@*/"Hello, World!"/*@END_MENU_TOKEN@*/)
+        NavigationStack {
+            VStack(spacing: 0) {
+                departmentFilter
+                
+                if jobService.isLoading {
+                    Spacer()
+                    ProgressView()
+                    Spacer()
+                } else if filteredJobs.isEmpty {
+                    emptyState
+                } else {
+                    jobList
+                }
+            }
+            .navigationTitle("İş Ara")
+            .task {
+                await jobService.fetchActiveJobPostings()
+            }
+            .sheet(item: $selectedJob) { job in
+                JobDetailView(job: job, authVM: authVM, appService: appService)
+            }
+        }
+    }
+    
+    private var departmentFilter: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                FilterChip(title: "Tümü", isSelected: selectedDepartment == nil) {
+                    selectedDepartment = nil
+                }
+                
+                ForEach(Department.allCases, id: \.self) { dept in
+                    FilterChip(title: dept.rawValue, isSelected: selectedDepartment == dept) {
+                        selectedDepartment = dept
+                    }
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+        }
+        .background(.ultraThinMaterial)
+    }
+    
+    private var emptyState: some View {
+        VStack(spacing: 16) {
+            Spacer()
+            Image(systemName: "briefcase")
+                .font(.system(size: 60))
+                .foregroundStyle(.secondary)
+            Text("Açık ilan bulunamadı")
+                .font(.headline)
+                .foregroundStyle(.secondary)
+            Spacer()
+        }
+    }
+    
+    private var jobList: some View {
+        ScrollView {
+            LazyVStack(spacing: 12) {
+                ForEach(filteredJobs) { job in
+                    JobCard(job: job) {
+                        selectedJob = job
+                    }
+                }
+            }
+            .padding(16)
+        }
+    }
+}
+
+struct FilterChip: View {
+    let title: String
+    let isSelected: Bool
+    let action: () -> Void
+    
+    var body: some View {
+        Button(action: action) {
+            Text(title)
+                .font(.caption.weight(.medium))
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
+                .background(isSelected ? Color.blue : Color(.systemGray5))
+                .foregroundStyle(isSelected ? .white : .primary)
+                .clipShape(Capsule())
+        }
+    }
+}
+
+struct JobCard: View {
+    let job: JobPosting
+    let onTap: () -> Void
+    
+    var body: some View {
+        Button(action: onTap) {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(job.title)
+                            .font(.headline)
+                            .foregroundStyle(.primary)
+                        Text(job.companyName)
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                        .foregroundStyle(.secondary)
+                }
+                
+                HStack(spacing: 12) {
+                    Label(job.department.rawValue, systemImage: "building.2")
+                    Label("\(job.requiredExperienceYears)+ yıl", systemImage: "clock")
+                }
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                
+                if !job.requiredLanguages.isEmpty {
+                    HStack(spacing: 6) {
+                        ForEach(job.requiredLanguages.prefix(3), id: \.self) { lang in
+                            Text(lang)
+                                .font(.caption2)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 4)
+                                .background(.blue.opacity(0.1))
+                                .foregroundStyle(.blue)
+                                .clipShape(Capsule())
+                        }
+                    }
+                }
+            }
+            .padding(14)
+            .background(.background)
+            .clipShape(RoundedRectangle(cornerRadius: 14))
+            .shadow(color: .black.opacity(0.05), radius: 5, y: 2)
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+struct JobDetailView: View {
+    let job: JobPosting
+    @ObservedObject var authVM: AuthViewModel
+    @ObservedObject var appService: ApplicationService
+    @StateObject private var profileVM = ProfileViewModel()
+    @Environment(\.dismiss) var dismiss
+    
+    @State private var hasApplied = false
+    @State private var showAlert = false
+    @State private var alertMessage = ""
+    
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    headerSection
+                    Divider()
+                    requirementsSection
+                    Divider()
+                    descriptionSection
+                    Spacer(minLength: 80)
+                }
+                .padding(16)
+            }
+            .navigationTitle("İlan Detayı")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Kapat") { dismiss() }
+                }
+            }
+            .safeAreaInset(edge: .bottom) {
+                applyButton
+            }
+            .alert("Bilgi", isPresented: $showAlert) {
+                Button("Tamam", role: .cancel) {
+                    if hasApplied { dismiss() }
+                }
+            } message: {
+                Text(alertMessage)
+            }
+            .task {
+                if let uid = authVM.userSession?.uid {
+                    try? await profileVM.fetchProfile(uid: uid)
+                }
+            }
+        }
+    }
+    
+    private var headerSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(job.title)
+                .font(.title2.weight(.bold))
+            Text(job.companyName)
+                .font(.headline)
+                .foregroundStyle(.secondary)
+            
+            HStack(spacing: 16) {
+                Label(job.department.rawValue, systemImage: "building.2")
+                Label("\(job.requiredExperienceYears)+ yıl tecrübe", systemImage: "clock")
+            }
+            .font(.subheadline)
+            .foregroundStyle(.secondary)
+        }
+    }
+    
+    private var requirementsSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Gereksinimler")
+                .font(.headline)
+            
+            if !job.requiredLanguages.isEmpty {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Dil Bilgisi:")
+                        .font(.subheadline.weight(.medium))
+                    FlowLayout(spacing: 8) {
+                        ForEach(job.requiredLanguages, id: \.self) { lang in
+                            Text(lang)
+                                .font(.caption)
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 6)
+                                .background(.blue.opacity(0.1))
+                                .foregroundStyle(.blue)
+                                .clipShape(Capsule())
+                        }
+                    }
+                }
+            }
+        }
+    }
+    
+    private var descriptionSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("İş Açıklaması")
+                .font(.headline)
+            Text(job.description)
+                .font(.body)
+                .foregroundStyle(.secondary)
+        }
+    }
+    
+    private var applyButton: some View {
+        Button {
+            applyToJob()
+        } label: {
+            Text(hasApplied ? "Başvuruldu" : "Başvur")
+                .font(.headline)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 14)
+                .background(hasApplied ? Color.gray : Color.blue)
+                .foregroundStyle(.white)
+                .clipShape(RoundedRectangle(cornerRadius: 12))
+        }
+        .disabled(hasApplied || appService.isLoading)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
+        .background(.ultraThinMaterial)
+    }
+    
+    private func applyToJob() {
+        guard let uid = authVM.userSession?.uid,
+              let email = authVM.userSession?.email,
+              let jobId = job.id else { return }
+        
+        let candidateName = profileVM.currentUser?.fullName ?? "İsimsiz"
+        
+        Task {
+            let success = await appService.applyToJob(
+                jobPostingId: jobId,
+                candidateId: uid,
+                candidateName: candidateName,
+                candidateEmail: email
+            )
+            
+            if success {
+                hasApplied = true
+                alertMessage = "Başvurunuz alındı!"
+            } else {
+                alertMessage = appService.errorMessage ?? "Bir hata oluştu"
+            }
+            showAlert = true
+        }
     }
 }
 
 #Preview {
-    UserSearchView()
+    UserSearchView(authVM: AuthViewModel())
 }

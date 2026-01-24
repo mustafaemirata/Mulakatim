@@ -31,4 +31,6 @@ Carthage/Build/
 # === Environment / Secrets ===
 .env
 .env.*
+APIConfig.swift
+**/APIConfig.swift
 

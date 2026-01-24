@@ -41,9 +41,22 @@
 		1D1CA7BB2F210B3900FE9324 /* MulakatimUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = MulakatimUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
+/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		1D95431A2F24CC0600B46DED /* Exceptions for "Mulakatim" folder in "Mulakatim" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Home/AdminHome/ViewModel/AdminHomeView.swift,
+			);
+			target = 1D1CA7A32F210B3800FE9324 /* Mulakatim */;
+		};
+/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
+
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		1D1CA7A62F210B3800FE9324 /* Mulakatim */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				1D95431A2F24CC0600B46DED /* Exceptions for "Mulakatim" folder in "Mulakatim" target */,
+			);
 			path = Mulakatim;
 			sourceTree = "<group>";
 		};
@@ -433,6 +446,7 @@
 				DEVELOPMENT_TEAM = 92BJ37CMXV;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Foto izni ver bana";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -465,6 +479,7 @@
 				DEVELOPMENT_TEAM = 92BJ37CMXV;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Foto izni ver bana";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;

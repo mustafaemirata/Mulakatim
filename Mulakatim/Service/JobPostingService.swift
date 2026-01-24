@@ -112,4 +112,27 @@ class JobPostingService: ObservableObject {
             errorMessage = error.localizedDescription
         }
     }
+    
+    func updateCompanyNameForAllPostings(employerId: String, newCompanyName: String) async {
+        isLoading = true
+        errorMessage = nil
+        defer { isLoading = false }
+        
+        do {
+            let snapshot = try await db.collection(collection)
+                .whereField("employerId", isEqualTo: employerId)
+                .getDocuments()
+            
+            for doc in snapshot.documents {
+                try await db.collection(collection).document(doc.documentID).updateData([
+                    "companyName": newCompanyName
+                ])
+            }
+            
+            await fetchEmployerJobPostings(employerId: employerId)
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
 }
+

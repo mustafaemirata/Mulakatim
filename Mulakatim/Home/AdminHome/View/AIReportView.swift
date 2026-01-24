@@ -7,7 +7,9 @@ struct AIReportView: View {
     @StateObject private var geminiService = GeminiService()
     @StateObject private var interviewService = InterviewService()
     @StateObject private var jobService = JobPostingService()
+    @StateObject private var appService = ApplicationService()
     @State private var candidateProfiles: [String: User] = [:]
+    @State private var candidateCVURLs: [String: String] = [:]
     @State private var isDataLoaded = false
     @State private var selectedJobPosting: JobPosting?
     @State private var jobEvaluations: [CandidateEvaluation] = []
@@ -460,10 +462,18 @@ struct AIReportView: View {
         selectedJobPosting = job
         geminiService.generatedReport = nil
         selectedCandidateId = nil
+        candidateCVURLs = [:]
         
         Task {
             guard let jobId = job.id else { return }
             jobEvaluations = await interviewService.fetchEvaluationsByJobPosting(jobPostingId: jobId)
+            
+            await appService.fetchJobApplications(jobPostingId: jobId)
+            for app in appService.applications {
+                if let cvURL = app.cvURL {
+                    candidateCVURLs[app.candidateId] = cvURL
+                }
+            }
             
             for eval in jobEvaluations {
                 if candidateProfiles[eval.candidateId] == nil {
@@ -597,7 +607,8 @@ struct AIReportView: View {
                 experienceYears: profile?.experienceYears,
                 languages: profile?.languages,
                 workExperienceSummary: workExpSummary,
-                evaluationNotes: eval.notes
+                evaluationNotes: eval.notes,
+                cvURL: candidateCVURLs[eval.candidateId]
             )
             
             candidateDataList.append(data)

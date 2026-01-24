@@ -15,6 +15,7 @@ struct Application: Identifiable, Codable, Hashable {
     var candidateId: String
     var candidateName: String
     var candidateEmail: String
+    var cvURL: String?
     var status: ApplicationStatus
     var appliedAt: Date
     
@@ -24,6 +25,7 @@ struct Application: Identifiable, Codable, Hashable {
         case candidateId
         case candidateName
         case candidateEmail
+        case cvURL
         case status
         case appliedAt
     }

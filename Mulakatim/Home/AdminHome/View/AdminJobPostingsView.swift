@@ -3,8 +3,14 @@ import FirebaseAuth
 
 struct AdminJobPostingsView: View {
     @StateObject private var jobService = JobPostingService()
+    @StateObject private var profileVM = ProfileViewModel()
     @ObservedObject var authVM: AuthViewModel
     @State private var showCreateJob = false
+    @State private var showFixAlert = false
+    
+    private var hasWrongCompanyName: Bool {
+        jobService.jobPostings.contains { $0.companyName == "Şirket" }
+    }
     
     var body: some View {
         Group {
@@ -19,6 +25,7 @@ struct AdminJobPostingsView: View {
         .task {
             guard let uid = authVM.userSession?.uid else { return }
             await jobService.fetchEmployerJobPostings(employerId: uid)
+            try? await profileVM.fetchProfile(uid: uid)
         }
         .sheet(isPresented: $showCreateJob) {
             CreateJobPostingView(authVM: authVM) {
@@ -29,11 +36,40 @@ struct AdminJobPostingsView: View {
             }
         }
         .toolbar {
-            Button {
-                showCreateJob = true
-            } label: {
-                Image(systemName: "plus")
+            ToolbarItemGroup(placement: .primaryAction) {
+                if hasWrongCompanyName {
+                    Button {
+                        showFixAlert = true
+                    } label: {
+                        Image(systemName: "wrench.and.screwdriver")
+                            .foregroundStyle(.orange)
+                    }
+                }
+                
+                Button {
+                    showCreateJob = true
+                } label: {
+                    Image(systemName: "plus")
+                }
             }
+        }
+        .alert("Şirket İsmi Düzelt", isPresented: $showFixAlert) {
+            Button("Düzelt") {
+                fixCompanyNames()
+            }
+            Button("İptal", role: .cancel) {}
+        } message: {
+            Text("Tüm ilanlarınızdaki şirket ismini '\(profileVM.currentUser?.fullName ?? "")' olarak güncellemek istiyor musunuz?")
+        }
+    }
+    
+    private func fixCompanyNames() {
+        guard let uid = authVM.userSession?.uid,
+              let companyName = profileVM.currentUser?.fullName,
+              !companyName.isEmpty else { return }
+        
+        Task {
+            await jobService.updateCompanyNameForAllPostings(employerId: uid, newCompanyName: companyName)
         }
     }
     
@@ -114,6 +150,7 @@ struct CreateJobPostingView: View {
     let onCreated: () -> Void
     @Environment(\.dismiss) var dismiss
     @StateObject private var jobService = JobPostingService()
+    @StateObject private var profileVM = ProfileViewModel()
     
     @State private var title = ""
     @State private var selectedDepartment: Department = .mobile
@@ -198,16 +235,23 @@ struct CreateJobPostingView: View {
             } message: {
                 Text(alertMessage)
             }
+            .task {
+                if let uid = authVM.userSession?.uid {
+                    try? await profileVM.fetchProfile(uid: uid)
+                }
+            }
         }
     }
     
     private func createJob() {
         guard let uid = authVM.userSession?.uid else { return }
         
+        let companyName = profileVM.currentUser?.fullName ?? "Şirket"
+        
         Task {
             await jobService.createJobPosting(
                 employerId: uid,
-                companyName: authVM.userSession?.displayName ?? "Şirket",
+                companyName: companyName,
                 department: selectedDepartment,
                 title: title,
                 requiredExperienceYears: requiredExperienceYears,

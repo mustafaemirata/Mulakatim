@@ -1,5 +1,7 @@
 import SwiftUI
 import FirebaseAuth
+internal import UniformTypeIdentifiers
+
 
 struct UserSearchView: View {
     @StateObject private var jobService = JobPostingService()
@@ -167,6 +169,10 @@ struct JobDetailView: View {
     @State private var hasApplied = false
     @State private var showAlert = false
     @State private var alertMessage = ""
+    @State private var showDocumentPicker = false
+    @State private var selectedCVData: Data?
+    @State private var selectedCVName: String?
+    @State private var isUploading = false
     
     var body: some View {
         NavigationStack {
@@ -177,11 +183,13 @@ struct JobDetailView: View {
                     requirementsSection
                     Divider()
                     descriptionSection
+                    Divider()
+                    cvUploadSection
                     Spacer(minLength: 80)
                 }
                 .padding(16)
             }
-            .navigationTitle("İlan Detayı")
+            .navigationTitle("İş Detayı")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -191,17 +199,19 @@ struct JobDetailView: View {
             .safeAreaInset(edge: .bottom) {
                 applyButton
             }
-            .alert("Bilgi", isPresented: $showAlert) {
-                Button("Tamam", role: .cancel) {
-                    if hasApplied { dismiss() }
-                }
-            } message: {
-                Text(alertMessage)
-            }
             .task {
                 if let uid = authVM.userSession?.uid {
                     try? await profileVM.fetchProfile(uid: uid)
+                    await checkIfApplied()
                 }
+            }
+            .alert("Başvuru", isPresented: $showAlert) {
+                Button("Tamam") {}
+            } message: {
+                Text(alertMessage)
+            }
+            .sheet(isPresented: $showDocumentPicker) {
+                DocumentPicker(selectedData: $selectedCVData, selectedName: $selectedCVName)
             }
         }
     }
@@ -214,9 +224,16 @@ struct JobDetailView: View {
                 .font(.headline)
                 .foregroundStyle(.secondary)
             
-            HStack(spacing: 16) {
+            HStack(spacing: 12) {
                 Label(job.department.rawValue, systemImage: "building.2")
-                Label("\(job.requiredExperienceYears)+ yıl tecrübe", systemImage: "clock")
+                Spacer()
+                Text(job.isActive ? "Aktif" : "Pasif")
+                    .font(.caption)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 4)
+                    .background(job.isActive ? .green.opacity(0.1) : .red.opacity(0.1))
+                    .foregroundStyle(job.isActive ? .green : .red)
+                    .clipShape(Capsule())
             }
             .font(.subheadline)
             .foregroundStyle(.secondary)
@@ -224,9 +241,16 @@ struct JobDetailView: View {
     }
     
     private var requirementsSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 12) {
             Text("Gereksinimler")
                 .font(.headline)
+            
+            HStack {
+                Image(systemName: "clock.fill")
+                    .foregroundStyle(.blue)
+                Text("\(job.requiredExperienceYears)+ yıl deneyim")
+            }
+            .font(.subheadline)
             
             if !job.requiredLanguages.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {
@@ -258,38 +282,109 @@ struct JobDetailView: View {
         }
     }
     
+    private var cvUploadSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("CV Yükle")
+                    .font(.headline)
+                Text("(Zorunlu)")
+                    .font(.caption)
+                    .foregroundStyle(.red)
+            }
+            
+            Button {
+                showDocumentPicker = true
+            } label: {
+                HStack {
+                    Image(systemName: selectedCVData != nil ? "doc.fill" : "doc.badge.plus")
+                        .font(.title2)
+                        .foregroundStyle(selectedCVData != nil ? .green : .blue)
+                    
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(selectedCVName ?? "PDF Dosyası Seç")
+                            .font(.subheadline)
+                            .foregroundStyle(.primary)
+                        Text(selectedCVData != nil ? "Dosya seçildi" : "CV'nizi PDF formatında yükleyin")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    
+                    Spacer()
+                    
+                    if selectedCVData != nil {
+                        Image(systemName: "checkmark.circle.fill")
+                            .foregroundStyle(.green)
+                    } else {
+                        Image(systemName: "chevron.right")
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .padding(14)
+                .background(Color(.systemGray6))
+                .clipShape(RoundedRectangle(cornerRadius: 12))
+            }
+            .buttonStyle(.plain)
+            .disabled(hasApplied)
+        }
+    }
+    
     private var applyButton: some View {
         Button {
             applyToJob()
         } label: {
-            Text(hasApplied ? "Başvuruldu" : "Başvur")
-                .font(.headline)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 14)
-                .background(hasApplied ? Color.gray : Color.blue)
-                .foregroundStyle(.white)
-                .clipShape(RoundedRectangle(cornerRadius: 12))
+            HStack {
+                if isUploading {
+                    ProgressView()
+                        .tint(.white)
+                }
+                Text(hasApplied ? "Başvuruldu" : (isUploading ? "Yükleniyor..." : "Başvur"))
+                    .font(.headline)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 14)
+            .background(hasApplied ? Color.gray : (selectedCVData == nil ? Color.gray.opacity(0.5) : Color.blue))
+            .foregroundStyle(.white)
+            .clipShape(RoundedRectangle(cornerRadius: 12))
         }
-        .disabled(hasApplied || appService.isLoading)
+        .disabled(hasApplied || appService.isLoading || isUploading || selectedCVData == nil)
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
         .background(.ultraThinMaterial)
     }
     
+    private func checkIfApplied() async {
+        guard let uid = authVM.userSession?.uid, let jobId = job.id else { return }
+        await appService.fetchCandidateApplications(candidateId: uid)
+        hasApplied = appService.applications.contains { $0.jobPostingId == jobId }
+    }
+    
     private func applyToJob() {
         guard let uid = authVM.userSession?.uid,
               let email = authVM.userSession?.email,
-              let jobId = job.id else { return }
+              let jobId = job.id,
+              let cvData = selectedCVData else { return }
         
         let candidateName = profileVM.currentUser?.fullName ?? "İsimsiz"
         
         Task {
+            isUploading = true
+            
+            guard let cvURL = await appService.uploadCV(data: cvData, candidateId: uid) else {
+                isUploading = false
+                alertMessage = appService.errorMessage ?? "CV yüklenemedi"
+                showAlert = true
+                return
+            }
+            
             let success = await appService.applyToJob(
                 jobPostingId: jobId,
                 candidateId: uid,
                 candidateName: candidateName,
-                candidateEmail: email
+                candidateEmail: email,
+                cvURL: cvURL
             )
+            
+            isUploading = false
             
             if success {
                 hasApplied = true
@@ -298,6 +393,53 @@ struct JobDetailView: View {
                 alertMessage = appService.errorMessage ?? "Bir hata oluştu"
             }
             showAlert = true
+        }
+    }
+}
+
+struct DocumentPicker: UIViewControllerRepresentable {
+    @Binding var selectedData: Data?
+    @Binding var selectedName: String?
+    @Environment(\.dismiss) var dismiss
+    
+    func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
+        let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.pdf])
+        picker.delegate = context.coordinator
+        picker.allowsMultipleSelection = false
+        return picker
+    }
+    
+    func updateUIViewController(_ uiViewController: UIDocumentPickerViewController, context: Context) {}
+    
+    func makeCoordinator() -> Coordinator {
+        Coordinator(self)
+    }
+    
+    class Coordinator: NSObject, UIDocumentPickerDelegate {
+        let parent: DocumentPicker
+        
+        init(_ parent: DocumentPicker) {
+            self.parent = parent
+        }
+        
+        func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+            guard let url = urls.first else { return }
+            
+            let accessing = url.startAccessingSecurityScopedResource()
+            defer { if accessing { url.stopAccessingSecurityScopedResource() } }
+            
+            do {
+                parent.selectedData = try Data(contentsOf: url)
+                parent.selectedName = url.lastPathComponent
+            } catch {
+                print("Error reading PDF: \(error)")
+            }
+            
+            parent.dismiss()
+        }
+        
+        func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+            parent.dismiss()
         }
     }
 }

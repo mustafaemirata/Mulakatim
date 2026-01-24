@@ -1,20 +1,41 @@
 import Foundation
 import Combine
 import FirebaseFirestore
+import FirebaseStorage
 
 @MainActor
 class ApplicationService: ObservableObject {
     @Published var applications: [Application] = []
     @Published var isLoading = false
     @Published var errorMessage: String?
+    @Published var uploadProgress: Double = 0
     
     private let db = Firestore.firestore()
+    private let storage = Storage.storage()
     private let collection = "applications"
     
-    func applyToJob(jobPostingId: String, candidateId: String, candidateName: String, candidateEmail: String) async -> Bool {
+    func uploadCV(data: Data, candidateId: String) async -> String? {
+        let ref = storage.reference().child("cvs/\(candidateId)/\(UUID().uuidString).pdf")
+        
+        do {
+            _ = try await ref.putDataAsync(data)
+            let url = try await ref.downloadURL()
+            return url.absoluteString
+        } catch {
+            errorMessage = "CV yüklenemedi: \(error.localizedDescription)"
+            return nil
+        }
+    }
+    
+    func applyToJob(jobPostingId: String, candidateId: String, candidateName: String, candidateEmail: String, cvURL: String?) async -> Bool {
         isLoading = true
         errorMessage = nil
         defer { isLoading = false }
+        
+        guard let cvURL = cvURL, !cvURL.isEmpty else {
+            errorMessage = "CV yüklemek zorunludur."
+            return false
+        }
         
         let existingCheck = try? await db.collection(collection)
             .whereField("jobPostingId", isEqualTo: jobPostingId)
@@ -31,6 +52,7 @@ class ApplicationService: ObservableObject {
             candidateId: candidateId,
             candidateName: candidateName,
             candidateEmail: candidateEmail,
+            cvURL: cvURL,
             status: .pending,
             appliedAt: Date()
         )
@@ -52,10 +74,10 @@ class ApplicationService: ObservableObject {
         do {
             let snapshot = try await db.collection(collection)
                 .whereField("candidateId", isEqualTo: candidateId)
-                .order(by: "appliedAt", descending: true)
                 .getDocuments()
             
-            applications = snapshot.documents.compactMap { try? $0.data(as: Application.self) }
+            let apps = snapshot.documents.compactMap { try? $0.data(as: Application.self) }
+            applications = apps.sorted { $0.appliedAt > $1.appliedAt }
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -69,10 +91,10 @@ class ApplicationService: ObservableObject {
         do {
             let snapshot = try await db.collection(collection)
                 .whereField("jobPostingId", isEqualTo: jobPostingId)
-                .order(by: "appliedAt", descending: true)
                 .getDocuments()
             
-            applications = snapshot.documents.compactMap { try? $0.data(as: Application.self) }
+            let apps = snapshot.documents.compactMap { try? $0.data(as: Application.self) }
+            applications = apps.sorted { $0.appliedAt > $1.appliedAt }
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -89,7 +111,6 @@ class ApplicationService: ObservableObject {
                 .getDocuments()
             
             let jobIds = jobSnapshot.documents.compactMap { $0.documentID }
-            print("Found \(jobIds.count) job postings for employer: \(employerId)")
             
             guard !jobIds.isEmpty else {
                 applications = []
@@ -100,12 +121,10 @@ class ApplicationService: ObservableObject {
                 .whereField("jobPostingId", in: jobIds)
                 .getDocuments()
             
-            print("Found \(appSnapshot.documents.count) applications")
             let apps = appSnapshot.documents.compactMap { try? $0.data(as: Application.self) }
             applications = apps.sorted { $0.appliedAt > $1.appliedAt }
         } catch {
             errorMessage = error.localizedDescription
-            print("fetchAllEmployerApplications error: \(error)")
         }
     }
     

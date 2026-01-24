@@ -86,7 +86,7 @@ class GeminiService: ObservableObject {
     
     private func buildPrompt(candidates: [CandidateReportData]) -> String {
         var prompt = """
-        Sen deneyimli bir İK uzmanı ve teknik değerlendirmecisun. Aşağıdaki adayları mülakat cevaplarına ve puanlarına göre detaylı analiz et.
+        Sen deneyimli bir İK uzmanı ve teknik değerlendirmecisun. Aşağıdaki adayları mülakat cevaplarına, puanlarına ve CV bilgilerine göre detaylı analiz et.
         
         ÖNEMLI KURALLAR:
         - Markdown işareti KULLANMA (*, #, |, -, [, ], {, } YASAK)
@@ -94,8 +94,12 @@ class GeminiService: ObservableObject {
         - Her bölüm için 3-5 cümle yaz
         - Adayların isimlerini kullan
         - Teknik cevapları karşılaştır
+        - CV bilgilerini değerlendir
         
-        Şu 6 bölümü yaz:
+        Şu 7 bölümü yaz:
+        
+        CV ANALIZI:
+        (Her adayın CV'sini değerlendir. Tecrübeleri pozisyona uygun mu? Kariyer gelişimi mantıklı mı? Eksik veya dikkat çekici noktalar neler?)
         
         TEKNIK KARSILASTIRMA:
         (Adayların teknik bilgi seviyelerini cevaplarına göre karşılaştır. Kim daha derin bilgiye sahip? Hangi konularda güçlü/zayıflar?)
@@ -137,6 +141,11 @@ class GeminiService: ObservableObject {
             Departman: \(candidate.department ?? "Belirtilmemiş")
             Pozisyon: \(candidate.title ?? "Belirtilmemiş")
             
+            İŞ TECRÜBESİ (CV'den):
+            \(candidate.workExperienceSummary.isEmpty ? "CV bilgisi yok" : candidate.workExperienceSummary)
+            
+            CV DURUMU: \(candidate.cvURL != nil ? "CV yüklendi ve mevcut" : "CV yüklenmemiş")
+            
             MÜLAKAT CEVAPLARI VE NOTLAR:
             \(candidate.evaluationNotes ?? "Mülakat notu yok")
             
@@ -146,12 +155,13 @@ class GeminiService: ObservableObject {
         prompt += """
         
         --- ANALİZ YÖNERGELERI ---
-        Yukarıdaki mülakat cevaplarını dikkatli analiz et:
-        1. Teknik soruların cevaplarındaki derinliği karşılaştır
-        2. Problem çözme yaklaşımlarını değerlendir
-        3. İletişim kalitesini karşılaştır
-        4. Somut örnekler veren adayları not et
-        5. Eksik veya yüzeysel cevapları belirt
+        Yukarıdaki mülakat cevaplarını ve CV bilgilerini dikkatli analiz et:
+        1. CV'deki tecrübeleri pozisyon gereksinimleriyle karşılaştır
+        2. Teknik soruların cevaplarındaki derinliği karşılaştır
+        3. Problem çözme yaklaşımlarını değerlendir
+        4. İletişim kalitesini karşılaştır
+        5. Somut örnekler veren adayları not et
+        6. Eksik veya yüzeysel cevapları belirt
         """
         
         return prompt
@@ -173,6 +183,8 @@ class GeminiService: ObservableObject {
             .replacingOccurrences(of: "}", with: "")
         
         let patterns: [(String, String, Color)] = [
+            ("CV ANALIZI", "CV Analizi", .indigo),
+            ("CV ANALİZİ", "CV Analizi", .indigo),
             ("TEKNIK KARSILASTIRMA", "Teknik Karşılaştırma", .purple),
             ("TEKNİK KARŞILAŞTIRMA", "Teknik Karşılaştırma", .purple),
             ("ILETISIM VE SUNUM", "İletişim ve Sunum", .blue),
@@ -272,4 +284,6 @@ struct CandidateReportData {
     let languages: [String]?
     let workExperienceSummary: String
     let evaluationNotes: String?
+    let cvURL: String?
 }
+

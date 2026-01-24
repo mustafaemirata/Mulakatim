@@ -11,7 +11,15 @@ Mülakat sürecinde, işverenler önceden tanımlanmış şablon sorulara adayla
 Aynı iş ilanına başvuran diğer adaylar arasında karşılaştırmalı sıralama yapabilir ve aday profillerini inceleyebilir.
 
 Yapay zekâ; aday cevapları, işveren geri bildirimleri ve puanlamalar doğrultusunda işverene karar sürecinde rehberlik ederek, mülakat sürecini her iki taraf için de daha verimli ve objektif hale getirir.
-  
+
+### SUNUM GÖRSELLERİ
+ ![Sunum](Mulakatim/Images/TANITIM/1.jpg)
+ ![Sunum](Mulakatim/Images/TANITIM/2.jpg)
+ ![Sunum](Mulakatim/Images/TANITIM/3.jpg)
+ ![Sunum](Mulakatim/Images/TANITIM/4.jpg)
+
+
+### EKRAN GÖRÜNTÜLERİ
   ### Başlangıç
   ![Başlangıç](Mulakatim/Images/TANITIM/baslangic.jpeg)
   
